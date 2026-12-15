@@ -48,7 +48,7 @@ export function toggle() {
   changed()
 }
 export function play(entry, r, items) {
-  if (active === entry) {
+  if (active?.id === entry.id && active.cmd === entry.cmd && active.bank === entry.bank) {
     toggle()
     return
   }
@@ -64,13 +64,14 @@ export function play(entry, r, items) {
   gain.gain.value = volume
   start = nextTime = context.currentTime
   document.body.classList.add('listening')
-  view().innerHTML = `<span class="album">${icon('AudioLines', 23)}</span><div class="track"><strong>${esc(entry.name)}</strong><small>${entry.cat} · ${entry.tag}</small></div>
+  view().innerHTML = `<span class="album">${icon('AudioLines', 23)}</span><div class="track"><strong>${esc(entry.name)}</strong><small>${entry.cat} · ${esc(entry.tag)}</small></div>
     <div class="row">${btn('SkipBack', 'Previous', 'prevSound')}<button id="toggle" aria-label="Pause" class="icon primary">${icon('Pause')}</button>${btn('SkipForward', 'Next', 'nextSound')}</div>
     <span id="elapsed">0:00</span>
     <div class="volume">${icon('Volume2')}<input aria-label="Volume" type="range" min="0" max="1" step=".01" value="${volume}"></div>
     ${entry.pcm ? `<select aria-label="Sample speed" id="speed">${[0.25, 0.5, 1, 2].map((n) => `<option value="${n}" ${n === speed ? 'selected' : ''}>${n}×</option>`).join('')}</select>` : ''}
     ${btn('Repeat2', 'Loop', 'repeat', loop ? 'green' : '')}${btn('X', 'Stop playback', 'stop')}`
-  const step = (n) => play(items[(items.indexOf(entry) + n + items.length) % items.length], r, items)
+  const step = (n) =>
+    play(items[(items.findIndex((v) => v.id === entry.id) + n + items.length) % items.length], r, items)
   view().onclick = (e) => {
     const action = e.target.closest('button')?.dataset.act
     if (e.target.closest('#toggle')) toggle()
@@ -148,7 +149,13 @@ export function play(entry, r, items) {
       stop()
       notify('Unable to render this sound.')
     }
-    worker.postMessage({ rom: r, track: entry.track, cmd: entry.cmd, bank: entry.bank })
+    worker.postMessage({
+      rom: r,
+      track: entry.track,
+      cmd: entry.cmd,
+      bank: entry.bank,
+      preset: entry.preset,
+    })
   }
   tick = setInterval(() => ($('#elapsed').innerText = duration(context.currentTime - start)), 200)
   changed()

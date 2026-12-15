@@ -13,7 +13,7 @@ function sampleList(rom, p) {
   return list
 }
 export function audioBank(r) {
-  const text = new TextDecoder().decode(r.subarray(0, 32768))
+  const text = new TextDecoder('latin1').decode(r.subarray(0, 32768))
   const names = text.indexOf('Lemming1') - 56
   const tracks = Array.from({ length: 28 }, (_, id) => {
     const p = bank8(r, 0x454c7 + 2 * id)
@@ -22,6 +22,7 @@ export function audioBank(r) {
       id,
       name: text.slice(names + 8 * id, names + 8 * id + 8).trim(),
       pos,
+      sampleTable: bank8(r, p + 3),
       params: bank8(r, p + 5),
       samples: sampleList(r, bank8(r, p + 3)),
     }
@@ -49,7 +50,7 @@ export function audioBank(r) {
 }
 
 // Recreate the SPC upload performed by the 65816 routine at $08:D117.
-export function player(r, track, effect, command = 1) {
+export function player(r, track, effect, command = 1, preset) {
   const apu = new Apu()
   const ram = apu.ram
   function upload(p) {
@@ -77,6 +78,9 @@ export function player(r, track, effect, command = 1) {
   }
   let p = track.pos
   while (word(r, p)) p = upload(p)
+  // For isolated auditions, use the driver's variable-pitch slot ($BE)
+  // in the private APU instance. The selected track supplies its sample directory.
+  if (preset != null) ram.set(r.subarray(preset, preset + 6), 0x3eb4)
   apu.spc.br[0] = 0x800
   for (const cmd of [0, 0xf4, command]) {
     apu.spcReadPorts[0] = cmd

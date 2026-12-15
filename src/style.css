@@ -965,7 +965,7 @@ pre {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-@media (max-height: 785px) {
+@media (max-height: 885px) {
   aside h5 {
     margin-top: 18px;
     margin-bottom: 7px;
@@ -1460,4 +1460,213 @@ pre {
   .aslist .audioInfo {
     right: 36px;
   }
+}
+
+/* Discovery notes and ROM source map */
+.scope,
+.atlas,
+.evidence {
+  grid-column: 1/-1;
+  background: var(--surface);
+  color: #bfc3d0;
+  border: 1px solid var(--line);
+  padding: 15px 18px;
+  border-radius: 12px;
+  line-height: 1.55;
+  font-size: 13px;
+  min-width: 0;
+}
+.scope,
+.legend,
+.legend span,
+.audition,
+.audition label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scope b,
+.legend b,
+#pitchValue,
+#spanInfo {
+  color: var(--accent);
+  font-weight: 550;
+}
+.scope b {
+  white-space: nowrap;
+}
+.evidence {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  border-left: 3px solid #85b065;
+}
+.atlas {
+  margin: 0 0 16px;
+  padding: 20px;
+}
+.atlas h2 {
+  margin: 0;
+  color: var(--light);
+  font-size: 19px;
+}
+.atlas p {
+  margin: 5px 0 16px;
+}
+.legend,
+.audition {
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+.legend span {
+  gap: 7px;
+  font-size: 12px;
+}
+.legend b {
+  color: var(--light);
+  font-variant-numeric: tabular-nums;
+}
+.atlas i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.atlas .assets {
+  background: #a4e871;
+}
+.atlas .fill {
+  background: #63687e;
+}
+.atlas .program {
+  background: #ac96fb;
+}
+.atlas .unknown {
+  background: #ffc675;
+}
+.bankmap {
+  margin: 20px 0 16px;
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 6px;
+}
+.bankmap button {
+  display: block;
+  background: #252831;
+  border-radius: 6px;
+  padding: 8px 6px;
+  font:
+    12px 'IBM Plex Mono',
+    monospace;
+}
+.bankmap button:hover,
+.ranges button:hover {
+  background: #343946;
+  color: white;
+}
+.bankmap button div {
+  display: flex;
+  overflow: hidden;
+  border-radius: 2px;
+  margin-top: 8px;
+}
+.bankmap i {
+  border-radius: 0;
+  height: 6px;
+  width: 0;
+}
+.atlas summary {
+  padding: 0;
+  cursor: pointer;
+}
+.ranges {
+  margin: 12px 0 0;
+  max-height: 300px;
+  overflow: auto;
+}
+.ranges button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 10px 1fr 155px 90px;
+  gap: 10px;
+  padding: 10px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.ranges code,
+.ranges b {
+  font:
+    12px 'IBM Plex Mono',
+    monospace;
+  color: #c3c6d6;
+  text-align: right;
+}
+.audition {
+  font-size: 13px;
+  margin: 16px 0 4px;
+  color: #c3c6d6;
+}
+.audition input {
+  margin: 0;
+  flex: 1;
+}
+.audition label:has(input) {
+  flex: 1;
+  min-width: 195px;
+}
+.audition select {
+  padding: 7px;
+  background: #282a34;
+  border: 1px solid #3b3e4a;
+  border-radius: 6px;
+}
+#pitchValue {
+  font-family: 'IBM Plex Mono', monospace;
+}
+#spanInfo {
+  font-size: 12px;
+}
+@media (min-width: 736px) {
+  .filters:has(button:nth-child(7)) {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .filters button {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 1050px) {
+  .bankmap {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+@media (max-width: 735px) {
+  .scope {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .atlas {
+    padding: 14px;
+  }
+  .ranges button {
+    grid-template-columns: 10px 1fr auto;
+    gap: 6px;
+  }
+  .ranges span {
+    grid-column: 2/-1;
+  }
+  .ranges code {
+    grid-column: 2;
+    text-align: left;
+  }
+  .legend {
+    gap: 7px 15px;
+  }
+  .audition label {
+    width: 100%;
+  }
+}
+.atlas .leads {
+  margin-top: 12px;
 }

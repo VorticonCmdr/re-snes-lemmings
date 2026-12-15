@@ -1,3 +1,4 @@
+import { previewLead } from './scan.js'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/space-grotesk'
 import '@fontsource/ibm-plex-mono/latin-500.css'
@@ -7,6 +8,7 @@ import { sections, library } from './library.js'
 import { canvas, panorama, preview } from './art.js'
 import { $, $$, icon, esc, btn, notify, duration } from './ui.js'
 import { openDetail, closeDetail, moveDetail, shortcuts } from './viewer.js'
+import { mapPanel } from './map-panel.js'
 import { play, playing, stop, toggle } from './playback.js'
 
 const files = import.meta.glob('../game/*.smc', { query: '?url', import: 'default', eager: true })
@@ -58,8 +60,8 @@ function header() {
 function sidebar() {
   const blocks = {
     Library: ['Levels', 'Sprites', 'Terrain', 'Graphics', 'Palettes', 'Text'],
-    Audio: ['Music', 'Sound effects', 'Samples'],
-    Workspace: ['Favorites', 'ROM inspector'],
+    Audio: ['Music', 'Instruments', 'Sound effects', 'Samples'],
+    Workspace: ['Discoveries', 'Favorites', 'ROM inspector'],
   }
   aside.innerHTML =
     Object.entries(blocks)
@@ -68,7 +70,7 @@ function sidebar() {
           `<h5>${heading}</h5>${names
             .map(
               (name) => `
-    <button class="nav ${category === name && !search ? 'active' : ''}" data-cat="${name}">${icon(sections[name], 18)}${name}<span>${name === 'ROM inspector' ? '' : name === 'Favorites' ? fav.size : cats[name].length}</span></button>`,
+    <button class="nav ${category === name && !search ? 'active' : ''}" data-cat="${name}">${icon(name === 'Discoveries' ? 'Telescope' : sections[name], 18)}${name}<span>${name === 'ROM inspector' ? '' : name === 'Favorites' ? fav.size : name === 'Discoveries' ? game.finds.length : cats[name].length}</span></button>`,
             )
             .join('')}`,
       )
@@ -77,18 +79,32 @@ function sidebar() {
 }
 function section() {
   const searching = search.trim().length > 0
+  const finds = !searching && category === 'Discoveries'
   let entries =
-    searching || category === 'Favorites' ? Object.values(cats).flat() : cats[category].slice()
+    searching || category === 'Favorites'
+      ? Object.values(cats).flat()
+      : finds
+        ? game.finds.slice()
+        : cats[category].slice()
   if (searching) {
     const q = search.trim().toLowerCase().split(/\s+/)
     entries = entries.filter((a) => {
-      const s = [a.cat, a.group, a.name, a.tag, a.num && number(a.num), a.code, '$' + hex(a.pos)]
+      const s = [
+        a.cat,
+        a.group,
+        a.name,
+        a.tag,
+        a.discovery,
+        a.num && number(a.num),
+        a.code,
+        '$' + hex(a.pos),
+      ]
         .join(' ')
         .toLowerCase()
       return q.every((w) => s.includes(w))
     })
   } else if (category === 'Favorites') entries = entries.filter((a) => fav.has(a.id))
-  const key = searching || category === 'Favorites' ? 'cat' : 'group'
+  const key = searching || category === 'Favorites' ? 'cat' : finds ? 'discovery' : 'group'
   const groups = [...new Set(entries.map((a) => a[key]))]
   if (category === 'Sound effects' && !searching) groups.sort()
   if (!groups.includes(filter)) filter = ''
@@ -103,6 +119,9 @@ function section() {
     : {
         Levels: `145 stages across 6 ratings · ${n - 145} unlisted layout${n - 145 === 1 ? '' : 's'}`,
         'ROM inspector': `1 MiB · LoROM · ${['Japan', 'USA', 'Europe'][game.r[0x7fd9]]} · Revision ${game.r[0x7fdb]} · Checksum $${hex(game.checksum, 4)} ${game.stored === game.checksum ? 'verified' : '≠ header $' + hex(game.stored, 4)}`,
+        Discoveries: 'Recovered assets and unlisted records',
+        Instruments:
+          n + ' distinct sample, envelope and tuning combinations · Open details to change pitch',
         Music: 'Original sound test · SPC700 playback',
         Samples: 'BRR waveforms · 32 kHz source playback',
         Sprites: 'Character frames and level objects',
@@ -159,7 +178,7 @@ function card(a, i) {
   const info =
     a.map && a.skills
       ? `<div class="stats">${a.total ? `<span title="Lemmings">${icon('Users', 15)}${a.total}</span><span title="Rescue target">${icon('Target', 15)}${Math.round((a.save * 100) / a.total)}%</span><span title="Time limit">${icon('Timer', 15)}${duration(a.time)}</span>` : 'Two-player mode'}</div>`
-      : `<div class="stats">${esc(a.tag || a.group)}${a.frames ? ' · ' + a.frames.length + ' frames' : a.im ? ' · ' + a.im.width + ' × ' + a.im.height : a.pcm ? ' · ' + (a.pcm.length / 32).toFixed(0) + ' ms' : a.cat === 'Palettes' ? ' · ' + a.pal.length + ' colors' : ''}</div>`
+      : `<div class="stats">${esc(category === 'Discoveries' && !search ? a.discovery : a.tag || a.group)}${a.frames ? ' · ' + a.frames.length + ' frames' : a.im ? ' · ' + a.im.width + ' × ' + a.im.height : a.pcm ? ' · ' + (a.pcm.length / 32).toFixed(0) + ' ms' : a.cat === 'Palettes' ? ' · ' + a.pal.length + ' colors' : ''}</div>`
   return `<article data-index="${i}" class="${a.map ? 'level' : isAudio(a) ? 'sound' : a.cat === 'Text' ? 'textcard' : ''}">
     <button class="main-card" aria-label="${esc(a.name)}" data-act="view">
     <div class="pic">${isAudio(a) ? `<span class="playmark">${icon(playing() === a.id ? 'Pause' : 'Play', 18)}</span>` : a.cat === 'Text' ? icon('Type', 24) : a.cat === 'Palettes' ? a.pal.map((v) => `<i style="background:${cssColor(v)}"></i>`).join('') : ''}</div>
@@ -219,7 +238,7 @@ function requestWave(a) {
   if (!a.pending) {
     a.pending = true
     const { cat, id, track, cmd, bank } = a
-    waveWorker.postMessage({ cat, id, track, cmd, bank })
+    waveWorker.postMessage({ cat, id, track, cmd, bank, preset: a.preset })
   }
 }
 let observer
@@ -237,7 +256,8 @@ function romFacts() {
     ]
       .map(([label, v]) => `<div class="field"><small>${label}</small><b>${esc(v)}</b></div>`)
       .join('') +
-    '</div>'
+    '</div>' +
+    mapPanel(game.audit)
   )
 }
 function update(reset = true) {
@@ -252,6 +272,35 @@ function update(reset = true) {
   } else {
     grid.innerHTML =
       (category === 'ROM inspector' && !search ? romFacts() : '') + items.map(card).join('')
+    if (category === 'Discoveries' && !search) {
+      const blurb = {
+        Unlisted:
+          'These records have no matching entry in their stage, sound or scene directories. They may still be reachable elsewhere.',
+        Unplaced:
+          'These definitions have no placements in the 145 named stages. Open an entry to see whether unlisted layouts use it.',
+        Animations:
+          'These frames come from separate object layers, particle coordinates, mask data and sprite assembly tables.',
+        'Extra codes':
+          'All 25 entries follow the 125 passwords checked by the game. These are stored strings, not confirmed unlocks.',
+        'Pose lists':
+          'Each sequence runs up to the next distinct pointer. Several animation routines share the same starting point.',
+        Interface:
+          'Menu layers, assembled panels, button labels and colors reconstructed from tile and palette tables.',
+        Instruments: 'Use the information button to inspect the sample and audition different pitches.',
+        Credits:
+          'Each page groups the lines written at one cue in the credit script. Blank erasure rows are omitted.',
+        Text: 'Short strings, rating labels and text outside the two credit scripts.',
+      }
+      grid.insertAdjacentHTML(
+        'afterbegin',
+        '<div class="scope"><b>' +
+          items.length +
+          ' entries</b><span>' +
+          (blurb[filter] ||
+            'Choose a group to explore the evidence. Each entry links back to bytes in this ROM.') +
+          '</span></div>',
+      )
+    }
     observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries)
@@ -271,7 +320,7 @@ function navigate(name) {
   filter = ''
   order = ''
   category = name
-  list = ['Text', 'Music', 'Sound effects', 'Samples', 'ROM inspector'].includes(name)
+  list = ['Text', 'Music', 'Instruments', 'Sound effects', 'Samples', 'ROM inspector'].includes(name)
   $('.search input').value = ''
   document.body.classList.remove('nav-open')
   update()
@@ -306,6 +355,24 @@ function showMenu(open) {
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button')
+  if (b?.dataset.lead != null) {
+    const selected = game.audit.leads[Number(b.dataset.lead)]
+    const entries = game.audit.leads
+      .filter((x) => x.kind === selected.kind)
+      .map((x) => previewLead(game.r, x))
+    openDetail(
+      game,
+      entries,
+      entries.find((a) => a.pos === selected.pos),
+    )
+    return
+  }
+  if (b?.dataset.jump) {
+    const pos = Number(b.dataset.jump)
+    const banks = cats['ROM inspector']
+    openDetail(game, banks, banks[pos >> 15], pos)
+    return
+  }
   if (!e.target.closest('.rom-picker') && $('.popover')) showMenu(false)
   if (e.target.id === 'shade') document.body.classList.remove('nav-open')
   if (!b || b.closest('dialog')) return

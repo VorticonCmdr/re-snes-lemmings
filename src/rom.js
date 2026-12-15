@@ -79,7 +79,7 @@ export function unpack(r, p) {
   return { bytes: Uint8Array.from(out), end: p + 1 }
 }
 
-function tile(im, r, p, x, y, pal, bpp = 4, flip = 0, solid = false) {
+export function tile(im, r, p, x, y, pal, bpp = 4, flip = 0, solid = false) {
   for (let j = 0; j < 8; j++) {
     const dy = y + (flip & 0x8000 ? 7 - j : j)
     if (dy < 0 || dy >= im.height) continue
@@ -101,12 +101,14 @@ export function tiles(r, p, length, pal, bpp = 4, cols = 16) {
 }
 function landscape(r, table, id) {
   let p = table + Math.max(0, id - 5) * 9 + Math.min(id, 5) * 3
-  const planes = [],
+  const streams = [],
+    planes = [],
     pieces = []
   let next = pointer(r, p)
   for (let b = 0; b < 3; b++) {
     const pos = id < 5 ? next : pointer(r, p + b * 3)
     const { bytes, end } = lz(r, pos)
+    streams.push({ pos, end })
     planes.push(bytes)
     next = end
   }
@@ -133,7 +135,7 @@ function landscape(r, table, id) {
       if (!w || !h || off + w * h > planes[0].length || w > 80) break
       pieces.push(piece(j, off, w, h))
     }
-  return { pieces, pal, pos: pointer(r, p), planes }
+  return { pieces, pal, pos: pointer(r, p), planes, streams }
 }
 function layouts(r) {
   const result = []
@@ -201,7 +203,10 @@ function objectSet(r, shift, theme) {
   const transfers = [],
     n = r[p++]
   for (let i = 0; i < n; i++, p += 6) {
-    const count = i < 4 ? [10, 6, 8, 7][i] : r[0x44cf + shift + theme * 8 + i - 4] & 63
+    // $01:8495 and $01:87FF load different count tables. The last two
+    // transfers animate the flags only in two-player mode.
+    const index = shift + theme * 8 + i - 4
+    const count = i < 4 ? [10, 6, 8, 7][i] : (r[0x44cf + index] || 0) & 63 || r[0x44f7 + index] & 63
     transfers.push({
       count: count || 1,
       size: r[p],
@@ -406,21 +411,25 @@ export function artwork(game) {
   const menu = []
   for (let i = 0; i < 6; i++) {
     const { bytes, end } = lz(r, next)
-    menu.push({ bytes, pos: next })
+    menu.push({ bytes, pos: next, end })
     next = end
   }
   const logo = new Uint8Array(16384)
   logo.set(menu[4].bytes)
   logo.set(menu[5].bytes, 8192)
-  const map = lz(r, main + 0x336).bytes
-  const title = bitmap(256, 224)
-  for (let y = 0; y < 28; y++)
-    for (let x = 0; x < 32; x++) {
-      const a = 64 * y + x,
-        k = word(map, a * 2)
-      tile(title, logo, k * 32, x * 8, y * 8, palette(r, main + 256 + map[8192 + a] * 32))
-    }
-  add('Title screen', 'Screens', menu[4].pos, title, palette(r, main + 256))
+  const titleStream = lz(r, main + 0x336)
+  const map = titleStream.bytes
+  function titlePage(column) {
+    const title = bitmap(256, 224)
+    for (let y = 0; y < 28; y++)
+      for (let x = 0; x < 32; x++) {
+        const a = 64 * y + x + column,
+          k = word(map, a * 2)
+        tile(title, logo, k * 32, x * 8, y * 8, palette(r, main + 256 + map[8192 + a] * 32))
+      }
+    return title
+  }
+  add('Title screen', 'Screens', menu[4].pos, titlePage(0), palette(r, main + 256))
   for (let i = 0; i < 9; i++) {
     const { pos, bytes } = pages[i],
       data = pages[i + 9].bytes
@@ -452,21 +461,24 @@ export function artwork(game) {
   }
   const hud = palette(r, 0x84000)
   for (const [name, p, n, pal] of [
-    ['Skill panel', 0x81800, 0x800, hud],
-    ['Lettering', 0x82000, 0x1140, palette(r, 0x84040)],
-    ['Status tiles', 0x83140, 0x440, hud],
+    ['Skill panel tiles', 0x81800, 0xa00, hud],
+    ['Lettering', 0x82200, 0xf40, palette(r, 0x84040)],
+    ['Status tiles', 0x83140, 0x440, palette(r, 0x840a8, 4)],
     ['Pointers & particles', 0x80000, 0x1800, palette(r, 0x84120)],
     ['Exit gates', 0x83580, 0x500, palette(r, 0x84160)],
   ])
-    add(name, 'Interface', p, tiles(r, p, n, pal), pal)
+    add(name, 'Interface', p, tiles(r, p, n, pal, pal.length === 4 ? 2 : 4), pal)
   for (let i = 0; i < 6; i++) {
     const { pos, bytes } = menu[i],
-      pal = palette(r, main + (i >= 4 ? 256 : i === 3 ? 320 : 32))
+      pal =
+        i === 1 || i === 2
+          ? palette(r, main + 8, 4)
+          : palette(r, main + (i >= 4 ? 256 : i === 3 ? 320 : 32))
     add(
       [
         'Interface lettering',
-        'Backdrop I',
-        'Backdrop II',
+        'Menu texture · Left',
+        'Menu texture · Right',
         'Selection screen',
         'Title tiles I',
         'Title tiles II',
@@ -541,12 +553,20 @@ export function artwork(game) {
       }
     casts.push({ im, pal, pos: sources[Math.floor((i * 768) / 8192)] })
   }
-  const menuMap = lz(r, main + 0x180).bytes
+  const controlStream = lz(r, main + 0x180)
+  const menuMap = controlStream.bytes
   const screen = bitmap(256, 224),
     menuPal = palette(r, main + 320)
   for (let j = 0; j < 896; j++) {
     const k = menuMap[j]
-    if (k !== 255) tile(screen, menu[3].bytes, k * 32, (j % 32) * 8, (j >> 5) * 8, menuPal)
+    // Palette overrides in the three rectangles at $01:A8FC.
+    const x = j % 32,
+      y = j >> 5
+    const pad =
+      (y >= 14 && y < 26 && x >= 16 && x < 26) ||
+      (y >= 1 && y < 3 && ((x >= 12 && x < 18) || (x >= 24 && x < 30)))
+    if (k !== 255)
+      tile(screen, menu[3].bytes, k * 32, x * 8, y * 8, pad ? menuPal : palette(r, main + 352))
   }
   add('Controller setup', 'Screens', main + 0x180, screen, menuPal)
   for (let i = 0; i < 5; i++) {
@@ -594,7 +614,22 @@ export function artwork(game) {
     }
     add('Publisher layer ' + number(i + 1), 'Publisher', intro[i + 3].pos, im, pal)
   }
-  return { graphics, palettes, casts }
+  return {
+    graphics,
+    palettes,
+    casts,
+    pages,
+    menu,
+    index,
+    main,
+    obj,
+    intro,
+    sources,
+    titleStream,
+    controlStream,
+    titlePage,
+    logo,
+  }
 }
 
 // Publisher intro, $08:AEAE. Each plane can be new, blank, or a copy

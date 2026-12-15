@@ -7,7 +7,7 @@ self.onmessage = ({ data }) => {
     return
   }
   const { cat, id, track, cmd } = data
-  const synth = player(r, bank.tracks[track ?? 0], bank.effects[data.bank ?? 0], cmd ?? 1)
+  const synth = player(r, bank.tracks[track ?? 0], bank.effects[data.bank ?? 0], cmd ?? 1, data.preset)
   const [left, right] = audioChunk(synth, cmd ? 32 : 96)
   const pcm = new Float32Array(80)
   for (let i = 0; i < left.length; i++) {

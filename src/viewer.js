@@ -2,11 +2,12 @@ import apuLicense from './vendor/LICENSE.txt?raw'
 import { $, icon, btn, esc, duration, download } from './ui.js'
 import { hex, number, renderMap, tiles, skills, styles, palette, cssColor } from './rom.js'
 import { canvas } from './art.js'
-import { play, playing } from './playback.js'
+import { play, playing, stop } from './playback.js'
 const dlg = $('dialog')
 let target, game, items, timer
 export function closeDetail() {
   clearInterval(timer)
+  dlg.oninput = dlg.onchange = null
   dlg.close()
   dlg.innerHTML = ''
   target = null
@@ -47,7 +48,59 @@ const field = (key, value) => `<div class="field"><small>${key}</small><b>${esc(
 function colors(pal) {
   return `<div class="colors">${pal.map((c) => `<div><i style="background:${cssColor(c)}"></i><code>${cssColor(c)}</code></div>`).join('')}</div>`
 }
-export function openDetail(g, entries, a) {
+function audioInfo(a, r, button) {
+  let facts,
+    description = ''
+  if (a.pcm) {
+    facts =
+      field('BRR data', a.length + ' B') +
+      field('Loop offset', a.loop + ' B') +
+      field('PCM samples', a.pcm.length)
+    if (!a.unlisted)
+      description = a.uses.length ? 'Instruments in ' + a.uses.join(', ') : 'Effect sample'
+  } else if (a.preset != null) {
+    const bytes = (start, count) =>
+      Array.from(r.slice(a.preset + start, a.preset + start + count), (v) => hex(v, 2)).join(' ')
+    facts =
+      field('BRR record', '$' + hex(a.sample)) +
+      field('ADSR', bytes(1, 2)) +
+      field('Gain', bytes(3, 1)) +
+      field('Tuning', bytes(4, 2))
+  } else if (a.cmd) {
+    facts =
+      '<div class="field"><small>SPC command</small><b id="command">$' + hex(a.cmd, 4) + '</b></div>'
+    if (!a.banks?.length) facts += field('Bank', number(a.bank + 1))
+  } else {
+    facts =
+      field('Track', number(a.track + 1)) +
+      field('Instruments', a.instrumentCount) +
+      field('Samples', a.samples.length)
+    description = 'Sample records · ' + a.samples.map((s) => '$' + hex(s.pos)).join('  ')
+  }
+  const bank = a.banks?.length
+    ? `<label>Sound bank<select id="soundBank">${a.banks.map((b) => `<option value="${b.bank}" ${b.bank === a.bank ? 'selected' : ''}>${number(b.bank + 1)} · ${b.sample ? 'BRR $' + hex(b.sample) : 'DSP noise'}</option>`).join('')}</select></label>`
+    : ''
+  const pitch = a.variable
+    ? '<label>Pitch <input type="range" id="pitch" min="64" max="175" value="64"><output id="pitchValue">$40</output></label>'
+    : ''
+  return `<div class="facts">${facts}</div>
+    ${bank || pitch ? `<div class="audition">${bank}${pitch}</div>` : ''}
+    <div class="bar"><button class="song" data-id="${a.id}" data-act="song">${button}</button>${a.pcm ? btn('Download', 'Download WAV', 'wav') : ''}</div>
+    ${description ? '<p>' + esc(description) + '</p>' : ''}`
+}
+function evidence(a) {
+  const lines = a.note?.split('\n') ?? []
+  const summary = a.cat === 'Music' ? '' : lines.shift()
+  const records = lines.length
+    ? `<details><summary>${a.cat === 'Music' ? 'Instrument slots' : 'Source records'} · ${lines.length}</summary><pre>${esc(lines.join('\n'))}</pre></details>`
+    : ''
+  const placements =
+    a.stageCount != null
+      ? `<div class="facts">${field('Named stages', a.stageCount)}${field('Distinct layouts', a.layoutCount)}</div>`
+      : ''
+  return placements + (summary ? '<div class="evidence">' + esc(summary) + '</div>' : '') + records
+}
+export function openDetail(g, entries, a, initialOffset = a.pos) {
   clearInterval(timer)
   game = g
   items = entries
@@ -66,19 +119,17 @@ export function openDetail(g, entries, a) {
     land = true,
     steel = false,
     bpp = 4,
-    offset = a.pos,
+    offset = initialOffset,
+    lastOffset,
     idx = 0,
     cols = 32
   const img = map || a.im || a.frames || raw
   const audio = a.track != null || a.cmd || a.pcm
-  const song = audio ? a : g.music[a.song]
+  let song = audio ? a : g.music[a.song]
   const songButton = () => icon(playing() === song?.id ? 'Pause' : 'Play', 15) + esc(song?.name)
   if (map && innerWidth < 700) zoom = 1
-  const audioDetails = audio
-    ? `<div class="facts">${a.pcm ? field('BRR data', a.length + ' B') + field('Loop offset', a.loop + ' B') + field('PCM samples', a.pcm.length) : a.cmd ? field('SPC command', '$' + hex(a.cmd, 4)) + field('Sound bank', number(a.bank + 1)) : field('Track', number(a.track + 1)) + field('Instruments', a.samples.length)}</div>
-    <div class="bar"><button class="song" data-id="${a.id}" data-act="song">${songButton()}</button>${a.pcm ? btn('Download', 'Download WAV', 'wav') : ''}</div>
-    ${a.pcm ? `<p>${a.unlisted ? 'Absent from the music and effect directories' : a.uses.length ? 'Instruments in ' + esc(a.uses.join(', ')) : 'Effect sample'}</p>` : a.samples ? `<p>Sample records · ${a.samples.map((s) => '$' + hex(s.pos)).join('  ')}</p>` : `<p>${esc(a.tag)}</p>`}`
-    : ''
+  const audioDetails = audio ? audioInfo(a, r, songButton()) : ''
+  const animated = a.frames?.length > 1
   const layers = map
     ? `<label><input id="land" type="checkbox" checked>Terrain</label><label><input type="checkbox" id="obj" checked>Objects</label><label><input type="checkbox" id="steel">Steel (${map.steel.length})</label>`
     : ''
@@ -93,7 +144,7 @@ export function openDetail(g, entries, a) {
     <select aria-label="Bit depth" id="bpp"><option>4 bpp</option><option>2 bpp</option><option>8 bpp</option></select>
     <label>Tiles wide <input id="cols" type="number" value="32" min="1" max="64"></label>
     <select aria-label="Palette" id="pal"><option>Grayscale</option>${['Dirt', 'Fire', 'Marble', 'Pillar', 'Crystal', 'Interface'].map((s) => '<option>' + s + '</option>').join('')}</select>
-    <span>32 KiB bank</span></div>`
+    <span id="spanInfo"></span></div>`
     : ''
   dlg.className = img ? 'visual' : 'record'
   dlg.innerHTML = `<section>${head(a.name, title)}
@@ -101,13 +152,13 @@ export function openDetail(g, entries, a) {
     img
       ? `<div class="stage ${map ? 'map' : ''}"><div class="sheet"></div></div><div class="bar">${layers}
     ${a.masks ? '<label><input id="mask" type="checkbox">Mask</label>' : ''}
-    ${a.frames ? `${btn('Pause', 'Play or pause frames', 'animate')}<input type="range" min="0" max="${a.frames.length - 1}" id="frame" value="0" aria-label="Frame"><span id="frameCount"></span>` : ''}
+    ${animated ? `${btn('Pause', 'Play or pause frames', 'animate')}<input type="range" min="0" max="${a.frames.length - 1}" id="frame" value="0" aria-label="Frame"><span id="frameCount"></span>` : ''}
     ${song ? `<button data-act="song" data-id="${song?.id}" class="song" title="Play level music">${songButton()}</button>` : ''}<span class="space"></span>${btn('Minus', 'Zoom out', 'minus')}<button id="scale" data-act="fit">Fit</button>${btn('Plus', 'Zoom in', 'plus')}${btn('Grid3x3', 'Pixel grid', 'grid')}${btn('Download', 'Download PNG', 'png')}</div>`
       : a.cat === 'Text'
         ? `<pre>${esc(a.name)}</pre>`
         : ''
   }
-    ${stats}
+    ${stats}${evidence(a)}
     ${a.pal && !map ? colors(a.pal) : ''}
     <div class="meta"><span id="source"></span><span id="dims"></span></div>
     <details ${raw || !img ? 'open' : ''}><summary>ROM bytes</summary><pre id="bytes"></pre></details>
@@ -150,11 +201,17 @@ export function openDetail(g, entries, a) {
         ctx.drawImage(node, 0, 0)
       } else sheet.replaceChildren(node)
       size()
-      if (a.frames) {
+      if (animated) {
         $('#frame').value = frame
         $('#frameCount').innerText = frame + 1 + ' / ' + a.frames.length
       }
       $('#dims').textContent = im.width + ' × ' + im.height + ' px'
+    }
+    if (offset === lastOffset) return
+    lastOffset = offset
+    if (raw) {
+      const region = g.audit.ranges.find((x) => x.start <= offset && offset < x.end)
+      $('#spanInfo').textContent = region.name + ' · $' + hex(region.start) + '–$' + hex(region.end - 1)
     }
     $('#source').textContent =
       'ROM $' +
@@ -173,7 +230,7 @@ export function openDetail(g, entries, a) {
           ? a.size || a.name.length
           : a.cat === 'Palettes'
             ? a.pal.length * 2
-            : 128
+            : a.size || 128
     const rows = []
     for (let i = offset; i < Math.min(offset + len, r.length); i += 16) {
       const d = r.subarray(i, Math.min(offset + len, i + 16))
@@ -198,10 +255,10 @@ export function openDetail(g, entries, a) {
       timer = setInterval(() => {
         frame = (frame + 1) % a.frames.length
         show()
-      }, 130)
+      }, a.delay ?? 130)
     $('button[data-act=animate]').innerHTML = icon(timer ? 'Pause' : 'Play')
   }
-  if (a.frames) animate(a.frames.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  if (animated) animate(!matchMedia('(prefers-reduced-motion: reduce)').matches)
   function scale(delta) {
     const node = stage.querySelector('canvas')
     const old = node.clientWidth / node.width,
@@ -284,8 +341,28 @@ export function openDetail(g, entries, a) {
         break
     }
   }
+  dlg.onchange = (e) => {
+    if (e.target.matches('#soundBank,#pitch')) play(song, r, items)
+  }
   dlg.oninput = (e) => {
     const v = e.target
+    if (v.matches('#soundBank,#pitch')) {
+      if (playing() === a.id) stop()
+      const option = a.banks?.find((b) => b.bank === Number($('#soundBank')?.value))
+      const pitch = Number($('#pitch')?.value ?? a.cmd & 255)
+      const bank = option?.bank ?? a.bank
+      offset = bank === a.bank ? a.pos : option.pos
+      song = {
+        ...a,
+        bank,
+        cmd: 0xa00 + pitch,
+        tag: (option ? 'Bank ' + number(bank + 1) + ' · ' : '') + '$' + hex(pitch, 2),
+      }
+      if ($('#pitchValue')) $('#pitchValue').textContent = '$' + hex(pitch, 2)
+      if ($('#command')) $('#command').textContent = '$' + hex(song.cmd, 4)
+      show()
+      return
+    }
     if (v.id === 'frame') {
       animate(false)
       frame = +v.value

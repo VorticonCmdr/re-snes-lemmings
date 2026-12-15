@@ -11,6 +11,7 @@ export function canvas(im) {
 }
 
 export function preview(game, entry) {
+  if (entry.cover) return canvas(entry.cover)
   if (!entry.map) return canvas(entry.frames?.[0] || entry.im)
   const map = entry.map,
     source = canvas(renderMap(game, map))
