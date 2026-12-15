@@ -1,0 +1,7 @@
+node_modules/
+dist/
+game/
+@game/
+.DS_Store
+*.smc
+*.sfc
