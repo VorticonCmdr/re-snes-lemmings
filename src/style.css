@@ -1670,3 +1670,93 @@ pre {
 .atlas .leads {
   margin-top: 12px;
 }
+
+/* File picker for visitors without a local collection */
+.welcome :is(#top, aside, #controls, #hero) {
+  display: none;
+}
+.welcome main {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 24px 16px;
+  background: radial-gradient(ellipse at 50% 20%, #29243e, transparent 65%);
+}
+.welcome #results {
+  width: min(580px, 100%);
+  min-width: 0;
+}
+.launcher {
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid #39384b;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 25px 90px #07071166;
+}
+.sky canvas {
+  width: 100%;
+  height: 104px;
+  object-fit: cover;
+  object-position: 85% center;
+}
+.intro {
+  padding: clamp(22px, 6vw, 42px);
+}
+.intro small {
+  color: var(--accent);
+  letter-spacing: 2.5px;
+}
+.intro h1 {
+  font-size: clamp(40px, 8vw, 60px);
+  margin: 8px 0 14px;
+}
+.intro p {
+  line-height: 1.55;
+  color: #bdc1d1;
+  max-width: 390px;
+  margin: auto;
+  text-wrap: pretty;
+}
+.dropzone {
+  border: 1px dashed #525562;
+  border-radius: 14px;
+  background: #13151c;
+  margin: 26px 0 20px;
+  padding: 26px 8px;
+}
+.dropzone button {
+  background: var(--accent);
+  color: #152313;
+  border-radius: 9px;
+  font-weight: 650;
+  padding: 14px 24px;
+  margin-bottom: 12px;
+}
+.dropzone button:hover {
+  background: #c8ffa1;
+}
+.intro .privacy,
+.dropzone p,
+.intro a {
+  font-size: 13px;
+  color: #a9aec1;
+}
+.dropzone strong {
+  font-family: 'IBM Plex Mono', monospace;
+  color: #e3e5ee;
+}
+.intro a {
+  display: inline-block;
+  margin-top: 16px;
+  text-underline-offset: 4px;
+}
+.intro a:hover {
+  color: var(--accent);
+}
+.welcome #notice {
+  width: max-content;
+  max-width: 94vw;
+  bottom: 20px;
+}

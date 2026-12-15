@@ -1,6 +1,7 @@
 {
   "name": "lemmings",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "An in-browser asset explorer for SNES Lemmings ROMs",
   "scripts": {
     "test": "node --test",

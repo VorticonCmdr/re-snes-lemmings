@@ -1,14 +1,35 @@
 # Lemmings · SNES Asset Explorer
 
-Open [the viewer on this Mac](http://localhost:5192/) or use the Network URL printed by Vite from another device on the same LAN. The viewer starts on the US 1.1 release when available.
+[**Open the asset explorer**](https://www.decompile.tools/re-snes-lemmings/) · [MIT license](LICENSE) · [Deployment status](https://github.com/VorticonCmdr/re-snes-lemmings/actions/workflows/pages.yml)
+
+Explore levels, graphics, animation, music and sound effects directly from an original SNES *Lemmings* cartridge image. The viewer decodes the ROM in your browser and links each entry to its source bytes.
+
+## Open your ROM
+
+Select **Open ROM** or drag a `.smc` or `.sfc` file onto the [live viewer](https://www.decompile.tools/re-snes-lemmings/). Your file stays in the browser. The repository and public site contain no game files. No extraction step is needed.
+
+The viewer accepts a 1 MiB image with an optional 512-byte copier header. It has been tested with US 1.0, US 1.1, Europe, Japan and two modified dumps. The European `[b1]` and Japanese `[h1C]` files have checksums that differ from their headers. The viewer flags mismatches and leaves the files untouched.
 
 ## Running locally
 
-Use Node.js 22.12 or newer and npm. Run `npm ci` once after a fresh checkout, then `npm run dev`. The development server listens on all interfaces, with port 5192 preferred.
+Use Node.js 22.12 or newer and npm.
 
-Vite discovers `game/*.smc`. **Anyone who can reach the server can retrieve those ROMs.** Use a trusted network. A production build also includes copies of those whole files in `dist/`. For a private collection, keep the files outside the project and use **Open ROM** or drag and drop. Files selected that way stay in the browser tab.
+```sh
+git clone https://github.com/VorticonCmdr/re-snes-lemmings.git
+cd re-snes-lemmings
+npm ci
+npm run dev
+```
 
-The browser reads one original ROM at a time and builds the library in memory. There is no extraction step. It accepts a 1 MiB Lemmings image with an optional 512-byte copier header. Both .smc and .sfc work through the file picker. The six supplied images cover US 1.0, US 1.1, Europe, Japan and two modified dumps. The European [b1] and Japanese [h1C] files have checksums that differ from their headers. The viewer flags these and leaves the files untouched.
+Open [localhost:5192](http://localhost:5192/) or the network URL printed by Vite. The development server listens on all interfaces.
+
+For a private collection, keep your ROMs outside the project and use the file picker. Optionally, the development server discovers `game/*.smc` and opens US 1.1 first when available. **Anyone who can reach the development server can retrieve files in that folder.** Use this option only on a trusted network.
+
+## GitHub Pages
+
+The [Pages workflow](.github/workflows/pages.yml) builds and deploys `dist/` on pushes to `main`. You can also run it from the Actions tab. GitHub Pages serves the site under the account’s existing custom domain.
+
+Run `npm run build` and then `npx vite preview` to check the static site locally. Production builds omit local ROM discovery and reject emitted `.smc` and `.sfc` assets. The output uses relative URLs so the viewer works under a project subdirectory.
 
 ## Exploring the collection
 
@@ -52,7 +73,7 @@ The ROM map accounts for storage regions, not the percentage of assets found. Co
 | US 1.0 | 176 | `057F88–057FFF`, `0840C8–0840FF` |
 | Japan | 28,197 | `03B1C1–03FFFF`, `0840C8–0840FF`, `08E0B0–08FFFF`, `0A71A2–0A71FF` |
 
-Run `npm run audit:rom` for every file under `game/`, or pass individual files after `--`. The same [scan](src/scan.js) runs in the viewer. It examines every possible start offset for the layout and BRR record formats. Layout matches require valid piece and object references, a hatch and an exit. Sample matches require the observed silent first block, loop flags, end marker and padding. It also checks gaps for cinematic and LZSS streams of known expanded sizes, excluding candidates with 70% or more `00` and `FF` bytes. Other formats, unusual record shapes and assets embedded in code may escape these checks.
+Run `npm run audit:rom` for local ROMs under `game/`, or pass individual files after `--`. The same [scan](src/scan.js) runs in the viewer. It examines every possible start offset for the layout and BRR record formats. Layout matches require valid piece and object references, a hatch and an exit. Sample matches require the observed silent first block, loop flags, end marker and padding. It also checks gaps for cinematic and LZSS streams of known expanded sizes, excluding candidates with 70% or more `00` and `FF` bytes. Other formats, unusual record shapes and assets embedded in code may escape these checks.
 
 All six files yield every indexed layout and sample, with no additional layout matches. US and European images have a BRR-shaped sequence at `03D1AC` that decodes to 32 samples with a peak of only 0.0061% of full scale. Each Japanese image has 11 overlapping or isolated matches for a 480-byte cinematic sheet. The previews show stripes and noise in patterned gaps. All these matches are inspectable in the ROM inspector and excluded from asset counts.
 
@@ -77,4 +98,12 @@ Offsets are hexadecimal and omit the copier header. The detail view also shows t
 
 ## Verification
 
-`npm test` exercises the supplied ROMs, validates layouts and artwork, tests copier headers and checks that every default music, instrument and effect preview generates audio on US 1.1. `npm run build` creates the Vite production build. With the server running and Playwright Chromium installed, `npm run check` exercises desktop and mobile workflows. Set `VIEWER_URL` to test a different address, `CHROMIUM` to supply a browser executable, or `SCREENSHOTS` to save screenshots in an existing directory.
+- `npm test` validates the parser and exercises local `game/*.smc` files. ROM-specific checks are skipped when the corresponding files are absent. The audio test uses a US release with `V1.1` in the filename.
+- `npm run audit:rom -- /path/to/your.smc` prints the storage map totals and scan results without starting the web server.
+- `npm run check` exercises desktop and mobile workflows with the development server running, Playwright Chromium installed and the six test images available locally. Set `VIEWER_URL` to test a different address, `CHROMIUM` to supply a browser executable, or `SCREENSHOTS` to save screenshots in an existing directory.
+
+## License
+
+The explorer’s original code and documentation are available under the [MIT License](LICENSE). The adapted [SnesJs audio emulator](src/vendor/LICENSE.txt), Lucide icons and bundled fonts retain their own licenses. The production build includes [license notices](https://www.decompile.tools/re-snes-lemmings/licenses.txt).
+
+This independent project does not distribute *Lemmings* ROMs. The MIT license does not cover the game, its artwork, audio or trademarks.

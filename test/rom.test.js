@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { previewLead } from '../src/scan.js'
 import { parse, renderMap, word } from '../src/rom.js'
 import { library } from '../src/library.js'
 import { player, audioChunk } from '../src/audio.js'
 
-const roms = readdirSync('game').filter((f) => f.endsWith('.smc'))
+const roms = existsSync('game') ? readdirSync('game').filter((f) => f.endsWith('.smc')) : []
 const read = (f) => new Uint8Array(readFileSync('game/' + f))
 for (const file of roms) {
   test(file, () => {
@@ -108,14 +108,18 @@ for (const file of roms) {
     for (const a of cats.Samples) assert.ok(a.pcm.some(Boolean))
   })
 }
-const original = read(roms.find((f) => f.includes('V1.1')))
-test('Copier header and validation', () => {
+test('Rejects an invalid image size', () => {
+  assert.throws(() => parse(new Uint8Array(1024)))
+})
+const file = roms.find((f) => f.includes('V1.1'))
+const original = file && read(file)
+const requiresUS11 = { skip: original ? false : 'Requires a local US V1.1 ROM' }
+test('Copier header', requiresUS11, () => {
   const headered = new Uint8Array(0x100200)
   headered.set(original, 512)
   assert.equal(parse(headered).levels[1].name, 'Only floaters can survive this')
-  assert.throws(() => parse(new Uint8Array(1024)))
 })
-test('Every soundtrack entry, instrument and effect produces PCM', () => {
+test('Every soundtrack entry, instrument and effect produces PCM', requiresUS11, () => {
   const game = parse(original),
     cats = library(game)
   for (const a of [...cats.Music, ...cats.Instruments, ...cats['Sound effects']]) {

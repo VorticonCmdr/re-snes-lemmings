@@ -78,6 +78,7 @@ export function panorama(game) {
   ridge(['#493865', '#655080'], 48, 1.5, 0)
   ridge(['#30294e', '#433361'], 56, 1.3, 1)
   ridge(['#211e36', '#2b2944'], 65, 1, 4)
+  if (!game) return el
   const piece = (i) => canvas(game.land[0].pieces[i].im)
   const dirt = piece(0),
     grass = piece(9)

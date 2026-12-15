@@ -11,7 +11,8 @@ import { openDetail, closeDetail, moveDetail, shortcuts } from './viewer.js'
 import { mapPanel } from './map-panel.js'
 import { play, playing, stop, toggle } from './playback.js'
 
-const files = import.meta.glob('../game/*.smc', { query: '?url', import: 'default', eager: true })
+// Only the development server can discover files in the local collection.
+const files = import.meta.env.DEV ? (await import('./local-roms.js')).files : {}
 const roms = Object.entries(files)
   .map(([path, url]) => ({ name: path.split('/').pop(), url }))
   .sort((a, b) => Number(b.name.includes('V1.1')) - Number(a.name.includes('V1.1')))
@@ -480,12 +481,13 @@ async function load(rom) {
       )
     } catch {}
     $('#hero').replaceChildren()
+    document.body.classList.remove('welcome')
     header()
     navigate(category)
   } catch (e) {
     console.error(e)
     notify(e.message)
-    if (!game) grid.innerHTML = '<button data-act="open" class="open">Open Lemmings ROM</button>'
+    if (!game) welcome()
   }
 }
 function openFile(file) {
@@ -501,5 +503,23 @@ document.ondrop = (e) => {
   e.preventDefault()
   openFile(e.dataTransfer.files[0])
 }
+function welcome() {
+  document.body.classList.add('welcome')
+  grid.innerHTML = `<section class="launcher">
+    <div class="sky"></div>
+    <div class="intro">
+      <small>SNES · Asset Explorer</small>
+      <h1>Lemmings</h1>
+      <p>Explore the levels, artwork, animations and sounds stored in your original SNES cartridge image.</p>
+      <div class="dropzone">
+        <button data-act="open">${icon('Upload', 18)}Open ROM</button>
+        <p>or drop a <strong>.smc</strong> or <strong>.sfc</strong> file here</p>
+      </div>
+      <p class="privacy">Your ROM stays in this browser. No game files are included.</p>
+      <a href="https://github.com/VorticonCmdr/re-snes-lemmings">Source and documentation</a>
+    </div>
+  </section>`
+  $('.sky').append(panorama())
+}
 if (roms.length) load(roms[0])
-else grid.innerHTML = '<button class="open" data-act="open">Open Lemmings ROM</button>'
+else welcome()
